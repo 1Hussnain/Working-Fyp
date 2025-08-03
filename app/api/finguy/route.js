@@ -29,10 +29,12 @@ export async function POST(req) {
     const hfResult = await queryHuggingFace(message, true);
     
     return Response.json({
-      reply: hfResult.answer || hfResult.message || "No response received"
+      reply: hfResult.answer || hfResult.message || "No Response"
     });
     
-  } catch (err) {
+  } 
+  
+  catch (err) {
     console.error("Route error:", err);
     return Response.json({
       reply: "⚠️ Service temporarily unavailable. Please try again."

@@ -110,7 +110,7 @@ const Header = () => {
                 variant="outline"
                 className="transition-all duration-300 hover:scale-105 hover:shadow-lg hover:border-blue-500 hover:bg-blue-50"
               >
-                Login
+                Login / Signup
               </Button>
             </SignInButton>
           </SignedOut>

@@ -32,13 +32,53 @@ export async function getUserAccounts() {
     const clerkUser = await currentUser();
     if (!clerkUser) throw new Error("Clerk user not found");
     
-    user = await db.user.create({
-      data: {
-        clerkUserId: userId,
-        email: clerkUser.emailAddresses[0]?.emailAddress,
-        name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" "),
-      },
+    // Check if user exists by email to avoid duplicate creation
+    const existingUserByEmail = await db.user.findUnique({
+      where: { email: clerkUser.emailAddresses[0]?.emailAddress },
     });
+
+    if (existingUserByEmail) {
+      // Update the existing user with the Clerk ID
+      user = await db.user.update({
+        where: { email: clerkUser.emailAddresses[0]?.emailAddress },
+        data: {
+          clerkUserId: userId,
+          name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" "),
+          imageUrl: clerkUser.imageUrl,
+        },
+      });
+    } else {
+      // Create new user
+      try {
+        user = await db.user.create({
+          data: {
+            clerkUserId: userId,
+            email: clerkUser.emailAddresses[0]?.emailAddress,
+            name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" "),
+            imageUrl: clerkUser.imageUrl,
+          },
+        });
+      } catch (error) {
+        // If creation fails due to unique constraint, try to find the user again
+        if (error.code === 'P2002') {
+          user = await db.user.findUnique({
+            where: { clerkUserId: userId },
+          });
+          
+          if (!user) {
+            user = await db.user.findUnique({
+              where: { email: clerkUser.emailAddresses[0]?.emailAddress },
+            });
+          }
+          
+          if (!user) {
+            throw new Error("Failed to create or find user");
+          }
+        } else {
+          throw error;
+        }
+      }
+    }
   }
 
   try {
@@ -106,13 +146,53 @@ export async function createAccount(data) {
       const clerkUser = await currentUser();
       if (!clerkUser) throw new Error("Clerk user not found");
       
-      user = await db.user.create({
-        data: {
-          clerkUserId: userId,
-          email: clerkUser.emailAddresses[0]?.emailAddress,
-          name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" "),
-        },
+      // Check if user exists by email to avoid duplicate creation
+      const existingUserByEmail = await db.user.findUnique({
+        where: { email: clerkUser.emailAddresses[0]?.emailAddress },
       });
+
+      if (existingUserByEmail) {
+        // Update the existing user with the Clerk ID
+        user = await db.user.update({
+          where: { email: clerkUser.emailAddresses[0]?.emailAddress },
+          data: {
+            clerkUserId: userId,
+            name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" "),
+            imageUrl: clerkUser.imageUrl,
+          },
+        });
+      } else {
+        // Create new user
+        try {
+          user = await db.user.create({
+            data: {
+              clerkUserId: userId,
+              email: clerkUser.emailAddresses[0]?.emailAddress,
+              name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" "),
+              imageUrl: clerkUser.imageUrl,
+            },
+          });
+        } catch (error) {
+          // If creation fails due to unique constraint, try to find the user again
+          if (error.code === 'P2002') {
+            user = await db.user.findUnique({
+              where: { clerkUserId: userId },
+            });
+            
+            if (!user) {
+              user = await db.user.findUnique({
+                where: { email: clerkUser.emailAddresses[0]?.emailAddress },
+              });
+            }
+            
+            if (!user) {
+              throw new Error("Failed to create or find user");
+            }
+          } else {
+            throw error;
+          }
+        }
+      }
     }
 
     // Convert balance to float before saving
@@ -174,13 +254,53 @@ export async function getDashboardData() {
     const clerkUser = await currentUser();
     if (!clerkUser) throw new Error("Clerk user not found");
     
-    user = await db.user.create({
-      data: {
-        clerkUserId: userId,
-        email: clerkUser.emailAddresses[0]?.emailAddress,
-        name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" "),
-      },
+    // Check if user exists by email to avoid duplicate creation
+    const existingUserByEmail = await db.user.findUnique({
+      where: { email: clerkUser.emailAddresses[0]?.emailAddress },
     });
+
+    if (existingUserByEmail) {
+      // Update the existing user with the Clerk ID
+      user = await db.user.update({
+        where: { email: clerkUser.emailAddresses[0]?.emailAddress },
+        data: {
+          clerkUserId: userId,
+          name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" "),
+          imageUrl: clerkUser.imageUrl,
+        },
+      });
+    } else {
+      // Create new user
+      try {
+        user = await db.user.create({
+          data: {
+            clerkUserId: userId,
+            email: clerkUser.emailAddresses[0]?.emailAddress,
+            name: [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" "),
+            imageUrl: clerkUser.imageUrl,
+          },
+        });
+      } catch (error) {
+        // If creation fails due to unique constraint, try to find the user again
+        if (error.code === 'P2002') {
+          user = await db.user.findUnique({
+            where: { clerkUserId: userId },
+          });
+          
+          if (!user) {
+            user = await db.user.findUnique({
+              where: { email: clerkUser.emailAddresses[0]?.emailAddress },
+            });
+          }
+          
+          if (!user) {
+            throw new Error("Failed to create or find user");
+          }
+        } else {
+          throw error;
+        }
+      }
+    }
   }
 
   // Get all user transactions

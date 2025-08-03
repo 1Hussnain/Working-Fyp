@@ -1,18 +1,14 @@
 "use client";
 
 import { useState, useEffect, useRef } from 'react';
-
 import { Send, Bot, User, Mic, MicOff, Menu, Plus } from "lucide-react";
-
-import useSWR from 'swr'
-
+import ChatHistory from "@/components/ChatHistory";
 
 export default function FinGuyClient({ initialAccounts, initialTransactions }) {
   const [messages, setMessages] = useState([
     {
       role: "bot",
-      text:
-        "👋 Hi, I'm FinGuy! I'm here to help with all your financial questions - budgeting, investments, saving strategies, expense tracking, and more. What would you like to know?",
+      text: "👋 Hi, I'm FinGuy! I'm here to help with all your financial questions - budgeting, investments, saving strategies, expense tracking, and more. What would you like to know?",
     },
   ]);
   const [input, setInput] = useState("");
@@ -23,9 +19,6 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
   const [currentConversation, setCurrentConversation] = useState(null);
   const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
-  
-  // Add a useRef for maintaining conversation history
-  const conversationHistoryRef = useRef([]);
 
   const userContext = {
     accounts: initialAccounts || [],
@@ -95,17 +88,25 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
     return message.slice(0, 30) + (message.length > 30 ? '...' : '');
   };
 
+  // Function to check if a message should be saved (exclude welcome and error messages)
+  const shouldSaveMessage = (msg) => {
+    return !msg.text.includes("👋 Hi, I'm FinGuy!") &&
+           !msg.text.includes("I didn't receive a proper response") &&
+           !msg.text.includes("Connection error");
+  };
+
   // Function to handle conversation selection
   const handleSelectConversation = (conversation) => {
+    if (!conversation) {
+      // Handle new chat
+      handleNewChat();
+      return;
+    }
+
+    console.log("Loading conversation:", conversation);
     setMessages(conversation.messages);
     setCurrentConversation(conversation);
     setShowHistory(false);
-    conversationHistoryRef.current = conversation.messages.filter(
-      (msg) =>
-        !msg.text.includes("👋 Hi, I'm FinGuy!") &&
-        !msg.text.includes("I didn't receive a proper response") &&
-        !msg.text.includes("Connection error")
-    );
   };
 
   // Function to start new chat
@@ -113,16 +114,80 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
     setMessages([
       {
         role: "bot",
-        text:
-          "👋 Hi, I'm FinGuy! I'm here to help with all your financial questions - budgeting, investments, saving strategies, expense tracking, and more. What would you like to know?",
+        text: "👋 Hi, I'm FinGuy! I'm here to help with all your financial questions - budgeting, investments, saving strategies, expense tracking, and more. What would you like to know?",
       },
     ]);
     setCurrentConversation(null);
-    conversationHistoryRef.current = [];
     setShowHistory(false);
   };
 
-  // Modified sendMessage function to better handle conversation history and save conversations
+  // Function to save conversation
+  const saveConversation = async (messagesToSave, isUpdate = false) => {
+    try {
+      console.log("Saving conversation, isUpdate:", isUpdate);
+      console.log("Messages to save:", messagesToSave);
+
+      // Filter out welcome and error messages
+      const filteredMessages = messagesToSave.filter(shouldSaveMessage);
+      
+      if (filteredMessages.length === 0) {
+        console.log("No messages to save after filtering");
+        return null;
+      }
+
+      if (isUpdate && currentConversation) {
+        console.log("Updating existing conversation:", currentConversation.id);
+        
+        const updateRes = await fetch('/api/conversations', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: currentConversation.id,
+            messages: filteredMessages,
+          }),
+        });
+        
+        if (!updateRes.ok) {
+          const errorData = await updateRes.json();
+          console.error("Update failed:", errorData);
+          throw new Error(`Update failed: ${errorData.error}`);
+        }
+
+        const { conversation } = await updateRes.json();
+        console.log("Conversation updated successfully:", conversation.id);
+        setCurrentConversation(conversation);
+        return conversation;
+      } else {
+        console.log("Creating new conversation");
+        
+        const title = generateTitle(filteredMessages[0]?.text || "New Chat");
+        const saveRes = await fetch('/api/conversations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            messages: filteredMessages,
+          }),
+        });
+        
+        if (!saveRes.ok) {
+          const errorData = await saveRes.json();
+          console.error("Create failed:", errorData);
+          throw new Error(`Create failed: ${errorData.error}`);
+        }
+
+        const { conversation } = await saveRes.json();
+        console.log("Conversation created successfully:", conversation.id);
+        setCurrentConversation(conversation);
+        return conversation;
+      }
+    } catch (error) {
+      console.error("Failed to save conversation:", error);
+      return null;
+    }
+  };
+
+  // Modified sendMessage function
   const sendMessage = async () => {
     if (!input.trim() || loading) return;
 
@@ -137,15 +202,7 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
 
     try {
       // Create conversation history excluding welcome message and error messages
-      const conversationHistory = updatedMessages.filter(
-        (msg) =>
-          !msg.text.includes("👋 Hi, I'm FinGuy!") &&
-          !msg.text.includes("I didn't receive a proper response") &&
-          !msg.text.includes("Connection error")
-      );
-
-      // Store in ref for persistence
-      conversationHistoryRef.current = conversationHistory;
+      const conversationHistory = updatedMessages.filter(shouldSaveMessage);
 
       const res = await fetch("/api/finguy", {
         method: "POST",
@@ -165,51 +222,14 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
 
       if (data.reply) {
         const botMessage = { role: "bot", text: data.reply };
-        setMessages((prev) => [...prev, botMessage]);
-        
-        // Update conversation history ref
-        conversationHistoryRef.current = [...conversationHistoryRef.current, botMessage];
-        
-        // Save conversation to database
         const finalMessages = [...updatedMessages, botMessage];
+        setMessages(finalMessages);
         
-        try {
-          // If this is a new conversation (first message)
-          if (!currentConversation) {
-            const title = generateTitle(currentInput);
-            const saveRes = await fetch('/api/conversations', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                title,
-                messages: finalMessages,
-              }),
-            });
-            
-            if (saveRes.ok) {
-              const { conversation } = await saveRes.json();
-              setCurrentConversation(conversation);
-            }
-          } else {
-            // Update existing conversation
-            const updateRes = await fetch('/api/conversations', {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                id: currentConversation._id,
-                messages: finalMessages,
-              }),
-            });
-            
-            if (updateRes.ok) {
-              const { conversation } = await updateRes.json();
-              setCurrentConversation(conversation);
-            }
-          }
-        } catch (saveError) {
-          console.error("Failed to save conversation:", saveError);
-          // Continue without breaking the chat functionality
-        }
+        // Save conversation after bot response
+        // Wait a bit to ensure state is updated
+        setTimeout(async () => {
+          await saveConversation(finalMessages, !!currentConversation);
+        }, 100);
       } else {
         setMessages((prev) => [
           ...prev,
@@ -258,11 +278,18 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4">
       {/* Chat History Sidebar */}
+      <ChatHistory
+        isOpen={showHistory}
+        onClose={() => setShowHistory(false)}
+        onSelectConversation={handleSelectConversation}
+        currentConversationId={currentConversation?.id}
+      />
+      
+      {/* Overlay when sidebar is open */}
       {showHistory && (
-        <ChatHistory
-          onSelectConversation={handleSelectConversation}
-          onClose={() => setShowHistory(false)}
-          currentConversationId={currentConversation?._id}
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 z-40"
+          onClick={() => setShowHistory(false)}
         />
       )}
       
