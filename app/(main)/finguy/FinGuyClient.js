@@ -4,11 +4,11 @@ import { useState, useEffect, useRef } from 'react';
 import { Send, Bot, User, Mic, MicOff, Menu, Plus } from "lucide-react";
 import ChatHistory from "@/components/ChatHistory";
 
-export default function FinGuyClient({ initialAccounts, initialTransactions }) {
+export default function FinGuyClient({ initialAccounts, initialTransactions, initialGoals }) {
   const [messages, setMessages] = useState([
     {
       role: "bot",
-      text: "👋 Hi, I'm FinGuy! I'm here to help with all your financial questions - budgeting, investments, saving strategies, expense tracking, and more. What would you like to know?",
+      text: "👋 Hi, I'm FinGuy! I'm here to help with all your financial questions - budgeting, investments, saving strategies, expense tracking, and achieving your goals. What would you like to know?",
     },
   ]);
   const [input, setInput] = useState("");
@@ -20,15 +20,31 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
   const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
 
+  // Enhanced user context with goals
   const userContext = {
     accounts: initialAccounts || [],
     transactions: initialTransactions || [],
+    goals: initialGoals || [],
+    // Add summary for FinGuy
+    financial_summary: {
+      total_balance: (initialAccounts || []).reduce((sum, acc) => sum + acc.balance, 0),
+      total_goals: (initialGoals || []).length,
+      completed_goals: (initialGoals || []).filter(g => g.is_completed).length,
+      total_goal_target: (initialGoals || []).reduce((sum, goal) => sum + goal.target_amount, 0),
+      total_goal_saved: (initialGoals || []).reduce((sum, goal) => sum + goal.saved_amount, 0),
+      recent_transactions_count: (initialTransactions || []).length,
+    }
   };
 
   // Fix hydration issues
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Early return for SSR/hydration
+  if (typeof window === 'undefined') {
+    return null;
+  }
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -114,7 +130,7 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
     setMessages([
       {
         role: "bot",
-        text: "👋 Hi, I'm FinGuy! I'm here to help with all your financial questions - budgeting, investments, saving strategies, expense tracking, and more. What would you like to know?",
+        text: "👋 Hi, I'm FinGuy! I'm here to help with all your financial questions - budgeting, investments, saving strategies, expense tracking, and achieving your goals. What would you like to know?",
       },
     ]);
     setCurrentConversation(null);
@@ -210,7 +226,7 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
         body: JSON.stringify({
           message: currentInput,
           conversationHistory: conversationHistory,
-          userContext: userContext,
+          userContext: userContext, // Now includes goals data
         }),
       });
 
@@ -274,6 +290,8 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
   }
 
   const totalBalance = userContext.accounts.reduce((sum, acc) => sum + acc.balance, 0);
+  const totalGoals = userContext.goals.length;
+  const completedGoals = userContext.goals.filter(g => g.is_completed).length;
 
   return (
     <main className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4">
@@ -298,11 +316,18 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
           <h1 className="text-4xl font-bold text-red-700 mb-2">FinGuy Chat</h1>
           <p className="text-slate-600">Your Personal Financial Assistant</p>
           {userContext.accounts.length > 0 && (
-            <p className="text-sm text-green-600 mt-2">
-              Connected to your accounts • Total Balance: $
-              {totalBalance.toFixed(2)} • {userContext.accounts.length} account
-              {userContext.accounts.length !== 1 ? "s" : ""}
-            </p>
+            <div className="text-sm text-green-600 mt-2 space-y-1">
+              <p>
+                Connected to your accounts • Total Balance: $
+                {totalBalance.toFixed(2)} • {userContext.accounts.length} account
+                {userContext.accounts.length !== 1 ? "s" : ""}
+              </p>
+              {totalGoals > 0 && (
+                <p>
+                  {totalGoals} savings goal{totalGoals !== 1 ? "s" : ""} • {completedGoals} completed
+                </p>
+              )}
+            </div>
           )}
         </div>
 
@@ -357,7 +382,7 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
 
                 {msg.role === "user" && (
                   <div className="w-8 h-8 rounded-full bg-red-600 flex items-center justify-center flex-shrink-0">
-                    <User className="w-4 h-4 text-white" />
+                    <User className="w-4 w-4 text-white" />
                   </div>
                 )}
               </div>
@@ -398,7 +423,7 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyPress={handleKeyPress}
-                placeholder="Ask me about stocks, investments, gold prices, budgeting, crypto..."
+                placeholder="Ask me about your goals, spending, investments, budgeting..."
                 className="flex-1 border border-slate-300 rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
                 disabled={loading}
                 maxLength={500}
@@ -435,8 +460,7 @@ export default function FinGuyClient({ initialAccounts, initialTransactions }) {
               </button>
             </div>
             <div className="mt-2 text-xs text-slate-500 text-center">
-              FinGuy knows about your accounts and can provide personalized
-              financial advice
+              FinGuy knows about your accounts, transactions, and goals - ask me anything!
             </div>
           </div>
         </div>

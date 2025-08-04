@@ -1,7 +1,7 @@
 export const dynamic = "force-dynamic";
 
 async function queryHuggingFace(question, includeScrapedData = true) {
-  const response = await fetch("https://therealbuble-chatbot-backend.hf.space/query", {
+  const response = await fetch("https://therealbuble-backend.hf.space/query", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
