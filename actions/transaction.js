@@ -4,8 +4,6 @@ import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { GoogleGenerativeAI } from "@google/generative-ai";
-import aj from "@/lib/arcjet";
-import { request } from "@arcjet/next";
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
@@ -18,20 +16,6 @@ const serializeAmount = (obj) => ({
 export async function createTransaction(data) {
   const { userId } = await auth();
   if (!userId) throw new Error("Unauthorized");
-
-  const req = await request();
-
-  const decision = await aj.protect(req, {
-    userId,
-    requested: 1,
-  });
-
-  if (decision.isDenied()) {
-    if (decision.reason.isRateLimit()) {
-      throw new Error("Too many requests. Try again later.");
-    }
-    throw new Error("Request blocked");
-  }
 
   const user = await db.user.findUnique({
     where: { clerkUserId: userId },
@@ -273,5 +257,3 @@ function calculateNextRecurringDate(startDate, interval) {
   }
   return date;
 }
-
-
